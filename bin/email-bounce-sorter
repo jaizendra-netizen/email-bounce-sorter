@@ -1,0 +1,51 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/bounce_sorter"
+
+def usage
+  puts "usage: email-bounce-sorter FILE.csv --sent N [--soft-limit N] [--out DIR]\n" \
+       "  FILE.csv has lines of: email,code   (for example: a@example.com,550 5.1.1)"
+end
+
+args = ARGV.dup
+file = args.shift
+if file.nil? || file.start_with?("--")
+  usage
+  exit(file.nil? ? 0 : 2)
+end
+
+opts = {}
+until args.empty?
+  key = args.shift
+  case key
+  when "--sent" then opts[:sent] = Integer(args.shift)
+  when "--soft-limit" then opts[:soft_limit] = Integer(args.shift)
+  when "--out" then opts[:out] = args.shift
+  else
+    warn "unknown option #{key}"
+    exit 2
+  end
+end
+
+begin
+  events = BounceSorter.parse(File.read(file))
+  result = BounceSorter.sort(events, soft_limit: opts[:soft_limit])
+  puts "#{events.size} bounce rows: #{result.hard} hard, #{result.soft} soft, #{result.unclassified} without a usable code"
+  puts "remove #{result.remove.size} | retry later #{result.retry.size} | review by hand #{result.review.size}"
+  if opts[:sent]
+    puts "bounce rate: #{BounceSorter.rate(events.size, opts[:sent])}% (#{events.size} of #{opts[:sent]} sent)"
+    puts "hard bounce rate: #{BounceSorter.rate(result.hard, opts[:sent])}%"
+  end
+  if opts[:out]
+    Dir.mkdir(opts[:out]) unless Dir.exist?(opts[:out])
+    { "remove" => result.remove, "retry" => result.retry, "review" => result.review }.each do |name, list|
+      File.write(File.join(opts[:out], "#{name}.txt"), list.map { |e| "#{e}\n" }.join)
+    end
+    puts "wrote remove.txt, retry.txt, review.txt to #{opts[:out]}"
+  end
+  puts "Definitions: https://www.onegtmlab.dev/glossary/email-bounce"
+rescue ArgumentError, Errno::ENOENT => e
+  warn e.message
+  exit 2
+end
