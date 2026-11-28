@@ -1,0 +1,10 @@
+{
+  "name": "email-bounce-sorter",
+  "description": "Ruby CLI that sorts email bounces into hard (remove), soft (retry later) and unclassified by reply-code class, and works out the bounce rate.",
+  "sidebar": [
+    {
+      "title": "Overview",
+      "href": "/"
+    }
+  ]
+}
